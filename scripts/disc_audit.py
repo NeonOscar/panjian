@@ -11,6 +11,7 @@ import imageio_ffmpeg
 import numpy as np
 from app.highlights import detector
 from app.media import probe
+from app.evaluation import fingerprint
 
 
 def audit(source, fps=2, threshold=0.35):
@@ -41,7 +42,7 @@ def audit(source, fps=2, threshold=0.35):
         if r['detected'] and missing_start is not None:
             longest = max(longest,i/fps-missing_start);missing_start=None
     if missing_start is not None: longest=max(longest,duration-missing_start)
-    return dict(source_file=Path(source).name,duration=duration,sample_fps=fps,threshold=threshold,
+    return dict(source_sha256=fingerprint(source),source_file=Path(source).name,duration=duration,sample_fps=fps,threshold=threshold,
                 sampled_frames=len(rows),detected_frames=sum(r['detected'] for r in rows),
                 detection_coverage=sum(r['detected'] for r in rows)/max(1,len(rows)),
                 longest_no_detection_seconds=longest,recall=None,

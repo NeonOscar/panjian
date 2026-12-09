@@ -111,3 +111,15 @@ def test_automatic_upload_with_no_players(tmp_path, footage, monkeypatch):
         assert clips[0]['start'] == 0
         assert clips[0]['end'] == project['duration']
         assert '非精彩识别结论' in clips[0]['notes']
+
+
+def test_review_identity_is_read_only(tmp_path, footage):
+    from app.evaluation import fingerprint
+    with TestClient(create_app(tmp_path/'data')) as client:
+        p=upload(client,footage)
+        before=client.get(f"/api/projects/{p['id']}").json()
+        result=client.get(f"/api/projects/{p['id']}/review-media")
+        assert result.status_code==200
+        assert result.json()['sha256']==fingerprint(footage)
+        assert client.get(f"/api/projects/{p['id']}").json()==before
+        assert client.get('/api/projects/invalid/review-media').status_code==404

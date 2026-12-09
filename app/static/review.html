@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>盘见 · 素材审核</title><link rel="stylesheet" href="/static/css/base.css"><link rel="stylesheet" href="/static/css/review.css">
+<main><nav><a href="/">返回剪辑工作台</a><span>研发工具 / 可选</span></nav>
+<h1>REVIEW</h1><p>记录真实观察，用来评估检测。标注不会改变自动选段；不确定时请选择“不确定”。</p>
+<label>选择已有素材 <select id="projects"><option value="">请选择</option></select></label>
+<p id="status" role="status">尚未载入素材</p>
+<div id="workspace" hidden><div class="review-grid"><section><video id="video" controls preload="metadata"></video>
+<p>每秒 2 个采样点。播放器定位可能存在解码偏差，可全屏确认；这里不显示模型预测。</p>
+<div class="clip-actions"><button class="button secondary" id="prev">上一个采样</button><label>采样序号 <input id="sample" type="number" min="0" value="0"></label><button class="button secondary" id="next">下一个采样</button></div>
+<p id="frame-status"></p><div class="clip-actions" id="labels"><button class="button secondary" data-label="visible">飞盘可见</button><button class="button secondary" data-label="absent">飞盘不可见</button><button class="button secondary" data-label="uncertain">不确定</button><button class="button secondary" id="unlabel">撤销本帧标注</button></div>
+</section><section><h2 class="section-heading">事件与审核范围</h2><label>事件类型 <select id="kind"><option value="ground">落地</option><option value="interception">拦截</option><option value="out_of_bounds">出界</option><option value="possession_change">球权变化</option><option value="score">得分</option><option value="jump_catch">跳接</option><option value="layout">飞扑</option></select></label>
+<label>确认程度 <select id="certainty"><option value="confirmed">已确认</option><option value="uncertain">不确定</option></select></label><button class="button secondary" id="event">记录当前播放时间</button>
+<p>仅在完整看过一个时间范围后，将其加入已审核区间。未审核部分不计算边界指标。</p>
+<div class="clip-actions"><label>起点（秒）<input id="start" type="number" min="0" step="0.01" value="0"></label><label>终点（秒）<input id="end" type="number" min="0" step="0.01"></label><button class="button secondary" id="range">加入审核区间</button></div><ul id="records"></ul></section></div>
+<section class="save"><h2 class="section-heading">保存审核结果</h2><p>自动保存在当前浏览器，建议定期下载备份。导入会替换本素材当前标注。</p><div class="clip-actions"><button class="button primary" id="download">下载标注 JSON</button><label>导入标注 JSON <input id="import" type="file" accept=".json,application/json"></label></div></section></div>
+</main><script src="/static/review.js" defer></script></html>

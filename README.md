@@ -132,3 +132,5 @@ pytest 的 basetemp 应使用本项目内专门用于测试的目录，测试框
 设置后重启服务，新自动任务生效，旧项目保持原样。混剪预览支持分段速度，
 单段原片预览仍使用整段倍率；修改自动区间前可点击「恢复整段速度」。
 实现细节、真实对比、来源和多视频风险见 [回合剪辑验证](docs/turn-plan-verification.md)。
+
+可选研发工具：[独立标注与评估](docs/annotation-evaluation.md)。运行服务后访问 `/static/review.html`，不影响自动出片。

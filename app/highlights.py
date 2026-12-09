@@ -73,6 +73,8 @@ def build_plan(source, duration):
     events=proxy_events(frames,duration)
     turns=split_turns(events,duration,uncertain)
     plan=plan_from_turns(turns,duration,frames,speed_ramp=os.environ.get('PANJIAN_SPEED_RAMP','1')!='0')
+    from app.evaluation import fingerprint
+    plan['source_sha256']=fingerprint(source)
     plan['disc_evidence']=dict(source='detected',class_index=29,threshold=0.35,sampled_frames=len(observations),
                                detected_frames=sum(o['visible'] for o in observations),
                                longest_no_detection_seconds=max((u['end']-u['start'] for u in uncertain),default=0),

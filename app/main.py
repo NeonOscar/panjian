@@ -407,6 +407,13 @@ def create_app(data_dir=None):
     def get_job(jid: str):
         return read(job_path(jid))
 
+    @app.get('/api/projects/{pid}/review-media')
+    def review_media(pid: str):
+        from app.evaluation import fingerprint
+        project=read(project_path(pid))
+        source=project_path(pid).parent / project['source_name']
+        return dict(sha256=fingerprint(source),duration=project['duration'],name=project['name'])
+
     @app.get('/api/projects/{pid}/exports')
     def list_exports(pid: str):
         read(project_path(pid))

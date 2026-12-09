@@ -101,6 +101,7 @@ def test_switches_restore_legacy_and_disable_speed_without_changing_turns(monkey
         if observations is not None:observations.extend(dict(time=i/2,visible=False,confidence=0.01,source='detected') for i in range(80))
         return frames
     monkeypatch.setattr(highlights,'frame_scores',sample)
+    monkeypatch.setattr('app.evaluation.fingerprint',lambda source:'a'*64)
     monkeypatch.setenv('PANJIAN_TURN_PLAN','0')
     legacy=highlights.build_plan('unused',40)
     assert legacy['strategy'].startswith('person_motion_windows')
