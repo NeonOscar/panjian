@@ -4,10 +4,11 @@ import re
 import subprocess
 
 import imageio_ffmpeg
+from app.speed import clip_duration, speed_sections
 
 
 def inspect_export(path, clips, *, expect_audio=False, timeout=180):
-    expected = sum((c['end']-c['start'])/c.get('speed', 1) for c in clips)
+    expected = sum(clip_duration(c) for c in clips)
     report = {
         'schema_version': 1, 'status': 'passed',
         'expected_duration': expected, 'checks': [],
@@ -35,7 +36,7 @@ def inspect_export(path, clips, *, expect_audio=False, timeout=180):
     report.update(duration=duration, width=width, height=height, has_audio=has_audio)
     check('video_metadata', 'passed', '视频尺寸和时长有效。')
     # Each independently encoded part may contribute one video frame and one AAC packet.
-    tolerance = max(0.15, len(clips)*(1/30+1024/48000))
+    tolerance = max(0.15, sum(len(speed_sections(c)) for c in clips)*(1/30+1024/48000))
     drift = abs(duration-expected)
     check('duration', 'passed' if drift <= tolerance else 'warning',
           '成片时长在编码容差内。' if drift <= tolerance else '成片时长偏离剪辑计划，请核对片段完整性。',

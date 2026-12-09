@@ -26,3 +26,10 @@ test('fades match export clipping for short mixes; original gain is independent'
   near(musicGain(0.25,1,mix),0.4); near(musicGain(0.5,1,mix),0.8);
   near(musicGain(0,2,{...mix,fade_in:0,fade_out:0}),0.8);
 });
+
+test('piecewise slow-fast timing matches source positions without flattening the ramp',()=>{
+ const plan=planClips([{start:10,end:13,speed:1,speed_plan:[{start:10,end:11,speed:0.5},{start:11,end:13,speed:2}]}]);
+ near(plan[0].outputEnd,3);
+ near(locate(plan,1).source,10.5);near(locate(plan,2).source,11);near(locate(plan,2.5).source,12);
+ assert.throws(()=>planClips([{start:0,end:2,speed_plan:[{start:1,end:2,speed:1}]}]));
+});

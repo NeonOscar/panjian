@@ -6,8 +6,16 @@
     return items.map(c => {
       const speed = c.speed ?? 1;
       if (![c.start,c.end,speed].every(Number.isFinite) || c.start < 0 || c.end <= c.start || speed < 0.5 || speed > 2) throw new Error('请先修正片段范围和速度');
-      const row = {...c, speed, outputStart:cursor};
-      cursor += (c.end-c.start)/speed;
+      const sections = c.speed_plan?.length ? c.speed_plan.map(s => ({...s,speed:s.speed*speed})) : [{start:c.start,end:c.end,speed}];
+      let sourceCursor = c.start;
+      for (const section of sections) {
+        if (![section.start,section.end,section.speed].every(Number.isFinite) || Math.abs(section.start-sourceCursor)>0.00001 || section.end<=section.start || section.end>c.end+0.00001 || section.speed<0.25 || section.speed>4) throw new Error('分段变速计划无效，请重新生成或调整片段');
+        section.outputStart = cursor;
+        cursor += (section.end-section.start)/section.speed;
+        section.outputEnd = cursor; sourceCursor=section.end;
+      }
+      if (Math.abs(sourceCursor-c.end)>0.00001) throw new Error('分段变速未完整覆盖片段');
+      const row = {...c, speed, sections, outputStart:sections[0].outputStart};
       return {...row, outputEnd:cursor};
     });
   }
@@ -16,7 +24,9 @@
     const position = Math.max(0,Math.min(total,seconds));
     const index = Math.max(0,plan.findIndex((c,i) => position < c.outputEnd || i === plan.length-1));
     const clip = plan[index];
-    return clip ? {index, position, source:clip.start+(position-clip.outputStart)*clip.speed} : null;
+    if (!clip) return null;
+    const section = clip.sections?.find((s,i) => position<s.outputEnd || i===clip.sections.length-1);
+    return {index,position,source:section ? section.start+(position-section.outputStart)*section.speed : clip.start+(position-clip.outputStart)*clip.speed};
   }
   function musicPosition(seconds, start, duration) { return (start+seconds)%duration; }
   function musicGain(seconds,total,mix) {
@@ -26,6 +36,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {planClips,locate,musicPosition,musicGain}; return;
   }
+  function sectionAt(c,seconds) { return c.sections.find((s,i) => seconds<s.outputEnd || i===c.sections.length-1); }
   const video = $('mix-video'), audio = $('mix-audio'), slider = $('mix-position');
   let plan = [], mix = null, track = null, key = '', active = false, changing = false;
   let position = 0, index = 0, controller = null, frame = 0, lastSync = 0;
@@ -87,7 +98,7 @@
     const target = locate(plan,seconds);
     if (!target) return;
     position = target.position; index = target.index; clock(); gains();
-    video.playbackRate = plan[index].speed; video.preservesPitch = true;
+    video.playbackRate = sectionAt(plan[index],position).speed; video.preservesPitch = true;
     try {
       const seeks = [seek(video,target.source,signal)];
       if (track) seeks.push(seek(audio,musicPosition(position,mix.start,track.duration),signal));
@@ -107,7 +118,10 @@
     if (!active || changing) return;
     if (busy || key !== editKey()) { reset('设置已变化，请重新播放混剪预览。'); return; }
     const c = plan[index];
-    position = Math.max(c.outputStart,Math.min(c.outputEnd,c.outputStart+(video.currentTime-c.start)/c.speed));
+    const section = c.sections.find((s,i) => video.currentTime<s.end || i===c.sections.length-1);
+    video.playbackRate=section.speed;
+    position = section.outputStart+(video.currentTime-section.start)/section.speed;
+    position = Math.max(c.outputStart,Math.min(c.outputEnd,position));
     clock(); gains();
     if (video.currentTime >= c.end-0.01 || video.ended) {
       if (index === plan.length-1) { position = total(); pause('预览结束。可回到开头或调整设置后重播。'); }
@@ -175,5 +189,31 @@
   }).observe($('save'),{attributes:true,attributeFilter:['disabled']});
   document.addEventListener('visibilitychange',() => { if (document.hidden && active) pause('切到后台，预览已暂停。'); });
   window.addEventListener('pagehide',() => pause());
+  function refreshRampEditor() {
+    if (clips.some(c => c.speed_plan?.length)) {
+      try {
+        const rows=planClips(clips), label=`共 ${(rows.at(-1)?.outputEnd || 0).toFixed(1)} 秒`;
+        if ($('total').textContent!==label) $('total').textContent=label;
+      } catch (_) { /* Invalid edits are rejected by preview/save; keep editing possible. */ }
+    }
+    document.querySelectorAll('.clip').forEach((card,i) => {
+      const clip=clips[i]; if (!clip?.speed_plan?.length) return;
+      for (const action of ['extend','merge']) {
+        const button=card.querySelector(`[data-action=${action}]`);
+        button.disabled=true; button.title='先恢复整段速度，再修改或合并回合范围';
+      }
+      if (!card.querySelector('.reset-speed-plan')) {
+        const button=document.createElement('button');button.type='button';button.className='reset-speed-plan';
+        button.textContent='恢复整段速度';button.disabled=busy;
+        button.onclick=() => { delete clip.speed_plan; dirty=true; reset('已恢复整段速度，请重新预览。');render(); };
+        card.querySelector('.clip-actions').append(button);
+      }
+      card.querySelector('.reset-speed-plan').disabled=busy;
+    });
+  }
+  new MutationObserver(refreshRampEditor).observe($('clips'),{childList:true,subtree:true});
+  new MutationObserver(refreshRampEditor).observe($('total'),{childList:true});
+  new MutationObserver(refreshRampEditor).observe($('save'),{attributes:true,attributeFilter:['disabled']});
+  refreshRampEditor();
   controls();
 })();

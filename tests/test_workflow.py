@@ -94,7 +94,8 @@ def test_cross_origin_write_rejected(tmp_path):
         assert response.status_code == 403
 
 
-def test_automatic_upload_with_no_players(tmp_path, footage):
+def test_automatic_upload_with_no_players(tmp_path, footage, monkeypatch):
+    monkeypatch.setenv("PANJIAN_TURN_PLAN", "0")
     with TestClient(create_app(tmp_path / 'data')) as client:
         with footage.open('rb') as stream:
             project = client.post('/api/projects?auto=true', files={'file': ('sample.mp4', stream)}).json()

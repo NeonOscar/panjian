@@ -21,6 +21,7 @@ def test_disabled_short_and_tail_only():
 
 
 def test_environment_switch_controls_build_plan(monkeypatch):
+    monkeypatch.setenv('PANJIAN_TURN_PLAN','0')
     from app import highlights
     monkeypatch.setattr(highlights, 'frame_scores', lambda source: [(0,0,0)]*60)
     monkeypatch.setenv('PANJIAN_START_BACKTRACK','0')

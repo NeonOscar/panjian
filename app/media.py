@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import imageio_ffmpeg
+from app.speed import speed_sections, clip_duration, atempo_chain
 
 
 def run_ffmpeg(arguments, timeout=1800):
@@ -33,14 +34,15 @@ def export_clips(source, clips, directory):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     parts = []
-    for index, clip in enumerate(clips):
+    sections = [section for clip in clips for section in speed_sections(clip)]
+    for index, clip in enumerate(sections):
         part = directory / f'part-{index:04d}.mp4'
         speed = clip.get('speed', 1)
-        if not math.isfinite(speed) or not 0.5 <= speed <= 2:
+        if not math.isfinite(speed) or not 0.25 <= speed <= 4:
             raise ValueError('片段速度需在 0.5 到 2 倍之间')
         run_ffmpeg(['-y', '-ss', clip['start'], '-t', clip['end'] - clip['start'], '-i', source, '-map', '0:v:0', '-map', '0:a:0?',
                     '-vf', f'setpts=(PTS-STARTPTS)/{speed},scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,fps=30',
-                    '-af', f'asetpts=PTS-STARTPTS,atempo={speed}',
+                    '-af', 'asetpts=PTS-STARTPTS,' + atempo_chain(speed),
                     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21',
                     '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000',
                     '-t', (clip['end'] - clip['start']) / speed, part])
@@ -150,8 +152,8 @@ def output_timeline(clips):
     cursor = 0.0
     result = []
     for clip in clips:
-        length = (clip['end'] - clip['start']) / clip.get('speed', 1)
+        length = clip_duration(clip)
         result.append(dict(id=clip['id'], source_start=clip['start'], source_end=clip['end'],
-                           speed=clip.get('speed', 1), output_start=cursor, output_end=cursor + length))
+                           speed=clip.get('speed', 1), speed_plan=speed_sections(clip), output_start=cursor, output_end=cursor + length))
         cursor += length
     return result

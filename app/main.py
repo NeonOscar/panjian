@@ -10,6 +10,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, UploadFile, Query
@@ -23,10 +24,20 @@ from app.media import export_clips, probe, run_ffmpeg, probe_audio, mix_music, a
 import imageio_ffmpeg
 from app.highlights import build_plan, NoHighlights
 from app.quality import inspect_export
+from app.speed import speed_sections
 
 BASE = Path(__file__).resolve().parent
 MAX_UPLOAD = 2 * 1024 ** 3
 logger = logging.getLogger(__name__)
+
+
+class SpeedInterval(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra='forbid')
+    start: float = Field(ge=0)
+    end: float = Field(gt=0)
+    speed: float = Field(ge=0.5, le=2)
+    source: Literal['detected', 'proxy', 'assumed']
+    reason: str = Field(default='', max_length=200)
 
 
 class Clip(BaseModel):
@@ -37,6 +48,9 @@ class Clip(BaseModel):
     title: str = Field(default='', max_length=200)
     notes: str = Field(default='', max_length=4000)
     speed: float = Field(default=1, ge=0.5, le=2)
+    speed_plan: list[SpeedInterval] | None = Field(default=None, max_length=64)
+    source: Literal['detected', 'proxy', 'assumed'] | None = None
+    turn_ids: list[str] | None = Field(default=None, max_length=200)
 
 
 class MusicMix(BaseModel):
@@ -284,11 +298,15 @@ def create_app(data_dir=None):
         with lock:
             path = project_path(pid)
             project = read(path)
-            clips = [c.model_dump(exclude={'speed'} if 'speed' not in c.model_fields_set else set())
+            clips = [c.model_dump(exclude={key for key in ('speed','speed_plan','source','turn_ids') if key not in c.model_fields_set})
                      for c in selection.clips]
             if len({c['id'] for c in clips}) != len(clips):
                 raise HTTPException(422, '片段编号不能重复')
             for clip in clips:
+                try:
+                    speed_sections(clip)
+                except ValueError as exc:
+                    raise HTTPException(422,str(exc)) from exc
                 if clip['start'] >= clip['end'] or clip['end'] > project['duration']:
                     raise HTTPException(422, '片段需满足：0 ≤ 起点 < 终点 ≤ 视频时长')
             if selection.mix is not None:
@@ -310,6 +328,8 @@ def create_app(data_dir=None):
                 plan = build_plan(source, project['duration'])
                 write(path.parent / 'edit-plan.json', plan)
                 clips = plan['clips']
+                if not clips:
+                    raise NoHighlights('没有完整候选回合满足成片时间预算；可手动选段。不是识别到比赛没有精彩动作。')
                 with lock:
                     current = read(project_path(project['id']))
                     if not current['clips'] and current['selection_mode'] == 'manual':
@@ -326,7 +346,7 @@ def create_app(data_dir=None):
                 write(path, job)
                 output = mix_music(output, path.parent / job['music_file'], mix, path.parent)
             write(path.parent / 'render-plan.json', {
-                'schema_version': 1, 'project_id': project['id'],
+                'schema_version': 2, 'project_id': project['id'],
                 'clips': project['clips'], 'mix': mix,
                 'output_timeline': output_timeline(project['clips']),
                 'music_name': job.get('music_name'), 'output_duration': probe(output)['duration']})

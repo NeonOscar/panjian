@@ -188,3 +188,27 @@ def test_many_cuts_do_not_accumulate_audio_padding(tmp_path, media):
     clips = [dict(id=str(i),start=i*0.5,end=(i+1)*0.5,speed=1.25) for i in range(5)]
     output = export_clips(media[0],clips,tmp_path/'render')
     assert probe(output)['duration'] == pytest.approx(2,abs=0.08)
+
+
+@pytest.mark.parametrize('silent',[False,True])
+def test_piecewise_speed_roundtrip_export_and_invalid_ranges(tmp_path,media,silent):
+    if silent:
+        source=tmp_path/'silent.mp4';ffmpeg('-i',media[0],'-an','-c:v','copy',source);media=source,media[1]
+    root=tmp_path/'data'
+    with TestClient(create_app(root)) as client:
+        p,m=import_files(client,media);url=f"/api/projects/{p['id']}/clips"
+        clip=dict(id='ramp',start=0,end=3,source='proxy',turn_ids=['t1'],speed_plan=[
+            dict(start=0,end=1,speed=0.5,source='proxy',reason='motion_peak'),
+            dict(start=1,end=3,speed=2,source='proxy',reason='release')])
+        saved=client.put(url,json=dict(clips=[clip]));assert saved.status_code==200,saved.text
+        assert saved.json()['clips'][0]['speed_plan'][0]['source']=='proxy'
+        assert client.get(f"/api/projects/{p['id']}").json()['clips'][0]['turn_ids']==['t1']
+        bad={**clip,'end':2}
+        assert client.put(url,json=dict(clips=[bad])).status_code==422
+        job=wait_job(client,client.post(f"/api/projects/{p['id']}/exports").json())
+        output=root/'exports'/job['id']/'highlight.mp4'
+        assert probe(output)['duration']==pytest.approx(3,abs=0.15)
+        assert client.get(job['quality_url']).json()['expected_duration']==pytest.approx(3)
+        plan=json.loads((output.parent/'render-plan.json').read_text(encoding='utf-8'))
+        assert plan['schema_version']==2
+        assert plan['output_timeline'][0]['output_end']==pytest.approx(3)
